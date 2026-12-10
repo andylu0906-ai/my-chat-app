@@ -5,24 +5,65 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>VS Code 聊天室</title>
     <style>
+        * { box-sizing: border-box; }
         body { font-family: Arial, sans-serif; margin: 0; padding: 0; display: flex; flex-direction: column; height: 100vh; background: #f4f4f9; }
         #messages { flex: 1; list-style-type: none; margin: 0; padding: 20px; overflow-y: auto; }
-        #messages li { padding: 10px 15px; margin-bottom: 10px; background: #fff; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.1); max-width: 70%; word-wrap: break-word; }
-        #messages li strong { color: #007bff; display: block; margin-bottom: 4px; font-size: 0.9em; }
+        
+        /* 預設卡片樣式（別人的訊息：淡灰色） */
+        #messages li {
+            padding: 12px 16px;
+            margin-bottom: 12px;
+            background: #e4e6eb;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            width: 75%;
+            word-wrap: break-word;
+        }
+
+        /* 自己傳送的訊息卡片（淡藍色、加寬） */
+        #messages li.my-message {
+            background: #d9edf7;
+            border: 1px solid #bce8f1;
+            width: 100%;
+        }
+
+        /* 卡片上方列：左邊暱稱、右邊時間 */
+        .msg-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .msg-user {
+            color: #0066cc;
+            font-weight: bold;
+            font-size: 0.95em;
+        }
+        .msg-time {
+            color: #555;
+            font-size: 0.85em;
+        }
+        .msg-text {
+            color: #111;
+            line-height: 1.4;
+        }
+
+        /* 底部輸入區 */
         #form { display: flex; padding: 10px; background: #fff; border-top: 1px solid #ddd; }
-        #username { width: 100px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-right: 8px; }
+        #username { width: 110px; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-right: 8px; }
         #input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 4px; margin-right: 8px; }
-        button { padding: 10px 20px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; }
-        button:hover { background: #0056b3; }
+        button { padding: 10px 20px; background: #1a73e8; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #1557b0; }
     </style>
 </head>
 <body>
     <ul id="messages"></ul>
     <form id="form">
-        <input id="username" placeholder="你的暱稱" required />
+        <input id="username" placeholder="匿名" required />
         <input id="input" autocomplete="off" placeholder="輸入訊息..." required />
         <button type="submit">傳送</button>
     </form>
+
     <script src="/socket.io/socket.io.js"></script>
     <script>
         const socket = io();
@@ -31,17 +72,48 @@
         const input = document.getElementById('input');
         const messages = document.getElementById('messages');
 
+        // 取得目前時間（格式：下午 6:15）
+        function getCurrentTime() {
+            return new Date().toLocaleTimeString('zh-TW', {
+                hour: 'numeric',
+                minute: '2-digit',
+                hour12: true
+            });
+        }
+
         form.addEventListener('submit', (e) => {
             e.preventDefault();
             if (input.value && usernameInput.value) {
-                socket.emit('chat message', { user: usernameInput.value, text: input.value });
+                // 傳送訊息時，一併附上自己的 socket.id 與當下時間
+                socket.emit('chat message', {
+                    id: socket.id,
+                    user: usernameInput.value,
+                    text: input.value,
+                    time: getCurrentTime()
+                });
                 input.value = '';
             }
         });
 
         socket.on('chat message', (data) => {
             const item = document.createElement('li');
-            item.innerHTML = `<strong>${escapeHTML(data.user)}</strong>${escapeHTML(data.text)}`;
+            
+            // 比對這則訊息的 id 是否等於自己的連線 id
+            const isMe = data.id === socket.id;
+            if (isMe) {
+                item.classList.add('my-message');
+            }
+
+            const displayName = isMe ? `${escapeHTML(data.user)} (我)` : escapeHTML(data.user);
+            const displayTime = escapeHTML(data.time || getCurrentTime());
+
+            item.innerHTML = `
+                <div class="msg-header">
+                    <span class="msg-user">${displayName}</span>
+                    <span class="msg-time">${displayTime}</span>
+                </div>
+                <div class="msg-text">${escapeHTML(data.text)}</div>
+            `;
             messages.appendChild(item);
             messages.scrollTop = messages.scrollHeight;
         });
